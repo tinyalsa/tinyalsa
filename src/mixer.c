@@ -1012,15 +1012,23 @@ int mixer_ctl_get_value(const struct mixer_ctl *ctl, unsigned int id)
 
     switch (ctl->info.type) {
     case SNDRV_CTL_ELEM_TYPE_BOOLEAN:
+        if (id >= sizeof(ev.value.integer.value) / sizeof(ev.value.integer.value[0]))
+            return -EINVAL;
         return !!ev.value.integer.value[id];
 
     case SNDRV_CTL_ELEM_TYPE_INTEGER:
+        if (id >= sizeof(ev.value.integer.value) / sizeof(ev.value.integer.value[0]))
+            return -EINVAL;
         return ev.value.integer.value[id];
 
     case SNDRV_CTL_ELEM_TYPE_ENUMERATED:
+        if (id >= sizeof(ev.value.enumerated.item) / sizeof(ev.value.enumerated.item[0]))
+            return -EINVAL;
         return ev.value.enumerated.item[id];
 
     case SNDRV_CTL_ELEM_TYPE_BYTES:
+        if (id >= sizeof(ev.value.bytes.data) / sizeof(ev.value.bytes.data[0]))
+            return -EINVAL;
         return ev.value.bytes.data[id];
 
     default:
@@ -1048,6 +1056,7 @@ int mixer_ctl_get_array(const struct mixer_ctl *ctl, void *array, size_t count)
     struct snd_ctl_elem_value ev;
     int ret = 0;
     size_t size;
+    size_t max;
     void *source;
 
     if (!ctl || !array || count == 0) {
@@ -1065,10 +1074,8 @@ int mixer_ctl_get_array(const struct mixer_ctl *ctl, void *array, size_t count)
     switch (ctl->info.type) {
     case SNDRV_CTL_ELEM_TYPE_BOOLEAN:
     case SNDRV_CTL_ELEM_TYPE_INTEGER:
-        ret = grp->ops->ioctl(grp->data, SNDRV_CTL_IOCTL_ELEM_READ, &ev);
-        if (ret < 0)
-            return ret;
         size = sizeof(ev.value.integer.value[0]);
+        max = sizeof(ev.value.integer.value);
         source = ev.value.integer.value;
         break;
 
@@ -1096,25 +1103,28 @@ int mixer_ctl_get_array(const struct mixer_ctl *ctl, void *array, size_t count)
 
             return ret;
         } else {
-            ret = grp->ops->ioctl(grp->data, SNDRV_CTL_IOCTL_ELEM_READ, &ev);
-            if (ret < 0)
-                return ret;
             size = sizeof(ev.value.bytes.data[0]);
+            max = sizeof(ev.value.bytes.data);
             source = ev.value.bytes.data;
             break;
         }
 
     case SNDRV_CTL_ELEM_TYPE_IEC958:
-        ret = grp->ops->ioctl(grp->data, SNDRV_CTL_IOCTL_ELEM_READ, &ev);
-        if (ret < 0)
-            return ret;
         size = sizeof(ev.value.iec958);
+        max = sizeof(ev.value.iec958);
         source = &ev.value.iec958;
         break;
 
     default:
         return -EINVAL;
     }
+
+    if (count > max / size)
+        return -EINVAL;
+
+    ret = grp->ops->ioctl(grp->data, SNDRV_CTL_IOCTL_ELEM_READ, &ev);
+    if (ret < 0)
+        return ret;
 
     memcpy(array, source, size * count);
 
@@ -1150,18 +1160,26 @@ int mixer_ctl_set_value(struct mixer_ctl *ctl, unsigned int id, int value)
 
     switch (ctl->info.type) {
     case SNDRV_CTL_ELEM_TYPE_BOOLEAN:
+        if (id >= sizeof(ev.value.integer.value) / sizeof(ev.value.integer.value[0]))
+            return -EINVAL;
         ev.value.integer.value[id] = !!value;
         break;
 
     case SNDRV_CTL_ELEM_TYPE_INTEGER:
+        if (id >= sizeof(ev.value.integer.value) / sizeof(ev.value.integer.value[0]))
+            return -EINVAL;
         ev.value.integer.value[id] = value;
         break;
 
     case SNDRV_CTL_ELEM_TYPE_ENUMERATED:
+        if (id >= sizeof(ev.value.enumerated.item) / sizeof(ev.value.enumerated.item[0]))
+            return -EINVAL;
         ev.value.enumerated.item[id] = value;
         break;
 
     case SNDRV_CTL_ELEM_TYPE_BYTES:
+        if (id >= sizeof(ev.value.bytes.data) / sizeof(ev.value.bytes.data[0]))
+            return -EINVAL;
         ev.value.bytes.data[id] = value;
         break;
 
@@ -1187,6 +1205,7 @@ int mixer_ctl_set_array(struct mixer_ctl *ctl, const void *array, size_t count)
     struct mixer_ctl_group *grp;
     struct snd_ctl_elem_value ev;
     size_t size;
+    size_t max;
     void *dest;
 
     if (!ctl || !array || count == 0) {
@@ -1205,6 +1224,7 @@ int mixer_ctl_set_array(struct mixer_ctl *ctl, const void *array, size_t count)
     case SNDRV_CTL_ELEM_TYPE_BOOLEAN:
     case SNDRV_CTL_ELEM_TYPE_INTEGER:
         size = sizeof(ev.value.integer.value[0]);
+        max = sizeof(ev.value.integer.value);
         dest = ev.value.integer.value;
         break;
 
@@ -1231,18 +1251,23 @@ int mixer_ctl_set_array(struct mixer_ctl *ctl, const void *array, size_t count)
             return ret;
         } else {
             size = sizeof(ev.value.bytes.data[0]);
+            max = sizeof(ev.value.bytes.data);
             dest = ev.value.bytes.data;
         }
         break;
 
     case SNDRV_CTL_ELEM_TYPE_IEC958:
         size = sizeof(ev.value.iec958);
+        max = sizeof(ev.value.iec958);
         dest = &ev.value.iec958;
         break;
 
     default:
         return -EINVAL;
     }
+
+    if (count > max / size)
+        return -EINVAL;
 
     memcpy(dest, array, size * count);
 
