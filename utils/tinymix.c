@@ -559,7 +559,7 @@ static int set_values(struct mixer *mixer, const char *control,
     }
 
     if (is_int(values[0])) {
-        set_control_values(ctl, values, num_values);
+        return set_control_values(ctl, values, num_values);
     } else {
         if (type == MIXER_CTL_TYPE_ENUM) {
             if (num_values != 1) {
